@@ -5,6 +5,7 @@ import './app.css'
 import { loadExamples, loadOptions, loadQc, loadStatus, loadStructures, submitJob } from './api.ts'
 import type { Status } from './api.ts'
 import { ApbAbout } from './about.ts'
+import { ApbAttribution } from './attribution.ts'
 import { ApbDownloads } from './downloads.ts'
 import { ApbFilePreview } from './file-preview.ts'
 import { ApbJobStatus } from './job-status.ts'
@@ -21,6 +22,7 @@ customElements.define('apb-structure-panel', ApbStructurePanel)
 customElements.define('apb-result-view', ApbResultView)
 customElements.define('apb-file-preview', ApbFilePreview)
 customElements.define('apb-about', ApbAbout)
+customElements.define('apb-attribution', ApbAttribution)
 
 const POLL_MS = 2000
 
