@@ -195,7 +195,8 @@ def test_start_indexes_a_missing_or_stale_index_and_serves_from_home(
     assert served == [("127.0.0.1", port)]
     written = json.loads((home / "examples/options.json").read_text(encoding="utf-8"))
     assert written["installed"] == index["installed"]
-    assert (home / "options.json").is_file(), "the store is the home folder"
+    served_options = json.loads((home / "options.json").read_text(encoding="utf-8"))
+    assert served_options["ttl_hours"] == 720, "the page tells visitors jobs stay 30 days"
     assert (home / "jobs").is_dir()
 
 

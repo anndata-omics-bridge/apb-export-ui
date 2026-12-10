@@ -175,7 +175,7 @@ def test_an_msmu_job_flags_the_uploaded_fastas_contaminants(
 def test_an_apb2_job_checks_the_peptides_against_the_uploaded_fasta(
     client: tuple[TestClient, Worker, JobStore], diann: DiannInput, tmp_path: Path
 ) -> None:
-    test_client, worker, _ = client
+    test_client, worker, store = client
     job = _submit(test_client, diann, "apb2:hdf5", _annotation(tmp_path), _fasta(tmp_path))
     worker.join()
 
@@ -189,6 +189,18 @@ def test_an_apb2_job_checks_the_peptides_against_the_uploaded_fasta(
         "package",
     ]
     assert all(step["started"] and step["seconds"] is not None for step in status["steps"])
+    log = test_client.get(f"/api/jobs/{job}/job.log")
+    assert log.headers["content-type"] == "text/plain; charset=utf-8", "the log opens as text"
+    commands = [line for line in log.text.splitlines() if line.startswith("$ ")]
+    assert [line.split()[1:3] for line in commands] == [
+        ["apb2", "convert"],
+        ["apb2", "annotate"],
+        ["apb-fasta", "verify-peptides"],
+    ], "commands are logged by name, without their directory"
+    assert commands[0].startswith("$ apb2 convert input/data/report.tsv --format hdf5 --output ")
+    assert not any(str(store.root.absolute()) in line for line in commands), (
+        "the log anyone with the job link reads names no server directory"
+    )
 
 
 def test_a_proteopy_job_annotates_its_proteins_from_the_uploaded_fasta(
@@ -300,20 +312,21 @@ def test_qpx_job_generates_a_report_and_downloadable_tables(
     assert status["state"] == "done", status
     assert "pmultiqc" in [step["name"] for step in status["steps"]]
     assert {item["name"] for item in status["files"]} == {
-        "pmultiqc.zip",
-        "pmultiqc_report.html",
-        "qpx.zip",
-    }
+        "report_pmultiqc.zip",
+        "report_pmultiqc.html",
+        "report_qpx.zip",
+    }, "named after the input, as every other target's downloads"
     report = test_client.get(f"/api/jobs/{job}/report")
     assert report.status_code == 200
     assert report.headers["content-type"].startswith("text/html")
     assert report.headers["content-disposition"].startswith("inline;")
     assert len(report.content) > 100_000
-    downloaded = test_client.get(f"/api/jobs/{job}/files/pmultiqc_report.html")
+    assert 'filename="report_pmultiqc.html"' in report.headers["content-disposition"]
+    downloaded = test_client.get(f"/api/jobs/{job}/files/report_pmultiqc.html")
     assert downloaded.headers["content-disposition"].startswith("attachment;")
     assert downloaded.content == report.content
 
-    tables = test_client.get(f"/api/jobs/{job}/files/qpx.zip")
+    tables = test_client.get(f"/api/jobs/{job}/files/report_qpx.zip")
     with zipfile.ZipFile(BytesIO(tables.content)) as archive:
         features = pl.read_parquet(BytesIO(archive.read("data.qpx/apb.feature.parquet")))
         assert features.height == diann.cells
@@ -324,12 +337,12 @@ def test_qpx_job_generates_a_report_and_downloadable_tables(
         samples = pl.read_parquet(BytesIO(archive.read("data.qpx/apb.sample.parquet")))
         if variant == "grouped":
             assert samples.get_column("condition").to_list() == ["A", "A", "B", "B"]
-    bundle = test_client.get(f"/api/jobs/{job}/files/pmultiqc.zip")
+    bundle = test_client.get(f"/api/jobs/{job}/files/report_pmultiqc.zip")
     with zipfile.ZipFile(BytesIO(bundle.content)) as archive:
-        run = json.loads(archive.read("pmultiqc/run.json"))
+        run = json.loads(archive.read("report_pmultiqc/run.json"))
         assert run["state"] == "complete" and run["multiqc_exit_code"] == 0
         assert "execution.log" in " ".join(archive.namelist())
-        plots = json.loads(archive.read("pmultiqc/multiqc_data/multiqc_data.json"))[
+        plots = json.loads(archive.read("report_pmultiqc/multiqc_data/multiqc_data.json"))[
             "report_plot_data"
         ]
         assert "identification_summary_table" in plots
@@ -356,7 +369,10 @@ def test_a_failing_conversion_reports_the_commands_error(
     assert status["state"] == "failed"
     assert status["error"]
     assert status["files"] == []
-    assert test_client.get(f"/api/jobs/{job}/job.log").status_code == 200
+    log = test_client.get(f"/api/jobs/{job}/job.log")
+    assert log.status_code == 200
+    assert log.headers["content-type"] == "text/plain; charset=utf-8"
+    assert "content-disposition" not in log.headers, "the browser shows the log, not a download"
 
 
 def test_uploads_are_validated_before_a_job_exists(
@@ -428,12 +444,17 @@ def test_report_process_failure_is_a_failed_job(
     original = subprocess.run
 
     def command(
-        argv: list[str], stdout: IO[bytes], stderr: int, env: dict[str, str], check: bool
+        argv: list[str],
+        cwd: Path,
+        stdout: IO[bytes],
+        stderr: int,
+        env: dict[str, str],
+        check: bool,
     ) -> subprocess.CompletedProcess[bytes]:
         if Path(argv[0]).name == "apb-pmultiqc":
             stdout.write(b"MultiQC report generation failed")
             return subprocess.CompletedProcess(argv, 1)
-        return original(argv, stdout=stdout, stderr=stderr, env=env, check=check)
+        return original(argv, cwd=cwd, stdout=stdout, stderr=stderr, env=env, check=check)
 
     monkeypatch.setattr("subprocess.run", command)
     store = JobStore(tmp_path / "store", ttl_seconds=3600)
@@ -606,6 +627,44 @@ def test_unfinished_jobs_fail_when_a_new_server_starts(tmp_path: Path) -> None:
     assert job.status().state == "failed"
     store.expire()
     assert not job.root.exists(), "finished jobs past their time-to-live are deleted"
+
+
+def test_expired_jobs_are_deleted_on_a_timer_without_new_submissions(
+    tmp_path: Path, options: Options
+) -> None:
+    software, outputs = options
+    store = JobStore(tmp_path / "store", ttl_seconds=0)
+    worker = Worker(store, timeout_seconds=60)
+    finished, running = store.create(), store.create()
+    finished.write_status(Status(id=finished.id, state="done"))
+    running.write_status(Status(id=running.id, state="running"))
+    app = create_app(store, worker, outputs, software, 1 << 20, sweep_seconds=0.05)
+    with TestClient(app):
+        deadline = time.monotonic() + 10
+        while finished.root.exists() and time.monotonic() < deadline:
+            time.sleep(0.05)
+    assert not finished.root.exists(), "a finished job past its time-to-live is deleted"
+    assert running.root.exists(), "an unfinished job is kept"
+
+
+def test_a_job_keeps_the_description_its_page_sent(
+    client: tuple[TestClient, Worker, JobStore], diann: DiannInput
+) -> None:
+    test_client, worker, _ = client
+    said = "Converts your DIA-NN files to ProteoPy (.h5ad)."
+    files = {
+        "data": (diann.report.name, diann.report.read_bytes()),
+        "params": (diann.log.name, diann.log.read_bytes()),
+    }
+    form = {"output": "apb-export:proteopy", "description": said}
+    job = test_client.post("/api/jobs", data=form, files=files).json()["id"]
+    worker.join()
+
+    status = test_client.get(f"/api/jobs/{job}/status.json").json()
+    assert status["state"] == "done", status
+    assert status["description"] == said, "a shared job link shows what the job converts"
+    too_long = {**form, "description": "x" * 501}
+    assert test_client.post("/api/jobs", data=too_long, files=files).status_code == 422
 
 
 def test_a_table_export_has_no_matrix_to_summarize(tmp_path: Path) -> None:

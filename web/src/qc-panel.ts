@@ -3,6 +3,7 @@ import type { PropertyValues, TemplateResult } from './lit.ts'
 import { Plotly } from './plotly.ts'
 import type { Qc, QcMatrix } from './api.ts'
 import { cvTraces, densityTraces, formatPercent, matrixLabel } from './traces.ts'
+import { groupingLabel } from './wording.ts'
 
 const ALL_SAMPLES = 'all samples'
 
@@ -19,10 +20,12 @@ const LAYOUT = {
 export class ApbQcPanel extends LitElement {
   static properties = {
     qc: { attribute: false },
+    downloads: { attribute: false },
     selected: { state: true }
   }
 
   qc: Qc | null = null
+  downloads: string[] = []
   selected = 0
 
   createRenderRoot (): this { return this }
@@ -49,7 +52,7 @@ export class ApbQcPanel extends LitElement {
       barmode: 'overlay',
       // Always shown: the legend carries each group's median, also for a single group.
       showlegend: true,
-      title: { text: matrix.cv.grouping === ALL_SAMPLES ? 'CV per feature across all samples' : `CV per feature within each ${matrix.cv.grouping}` },
+      title: { text: matrix.cv.grouping === ALL_SAMPLES ? 'CV per feature across all samples' : `CV per feature within each ${groupingLabel(matrix.cv.grouping)}` },
       xaxis: { title: { text: 'CV (%)' } },
       yaxis: { title: { text: 'features' } }
     }, { responsive: true, displaylogo: false })
@@ -66,12 +69,16 @@ export class ApbQcPanel extends LitElement {
           ? html`<nav class="tabs" role="tablist">
               ${matrices.map((item, index) => html`
                 <button role="tab" aria-selected=${String(index === this.selected)} @click=${() => { this.selected = index }}>
-                  ${matrixLabel(item)}
+                  ${matrixLabel(item, this.downloads)}
                 </button>
               `)}
             </nav>`
-          : html`<p class="note">${matrixLabel(matrix)}</p>`}
-        <p class="summary">${matrix.features.toLocaleString()} features × ${matrix.samples.length} samples</p>
+          : html`<p class="note">${matrixLabel(matrix, this.downloads)}</p>`}
+        <p class="summary">
+          ${matrix.features.toLocaleString()} features × ${matrix.samples.length} samples${matrix.cv.grouping === ALL_SAMPLES
+            ? nothing
+            : html`; CV groups from the sample annotation column <code>${matrix.cv.grouping}</code>`}
+        </p>
         <div class="plots">
           <div data-plot="density" class="plot"></div>
           <div data-plot="cv" class="plot"></div>

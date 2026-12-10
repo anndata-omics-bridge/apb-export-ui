@@ -1,6 +1,7 @@
 // Pure projections from qc.json to Plotly traces and display strings; no DOM.
 
 import type { QcMatrix } from './api.ts'
+import { levelLabel } from './wording.ts'
 
 export interface LineTrace {
   type: 'scatter'
@@ -42,10 +43,18 @@ export function cvTraces (matrix: QcMatrix): BarTrace[] {
     }))
 }
 
-export function matrixLabel (matrix: QcMatrix): string {
-  return `${matrix.file} · ${matrix.level} · ${matrix.layer}`
+// A QC matrix by its file, where that is one of the downloads, its level and its quantity; an
+// AnnData's single matrix is level "X", which says nothing.
+export function matrixLabel (matrix: QcMatrix, downloads: string[] = []): string {
+  const parts = [
+    ...(downloads.includes(matrix.file) ? [matrix.file] : []),
+    ...(matrix.level === 'X' ? [] : [levelLabel(matrix.level)]),
+    matrix.layer
+  ]
+  return parts.join(' · ')
 }
 
+// "2.3 MB" with a no-break space, so a number never wraps away from its unit.
 export function formatBytes (bytes: number): string {
   const units = ['B', 'kB', 'MB', 'GB']
   let value = bytes
@@ -54,7 +63,7 @@ export function formatBytes (bytes: number): string {
     value /= 1000
     unit += 1
   }
-  return `${unit === 0 ? value : value.toFixed(1)} ${units[unit]}`
+  return `${unit === 0 ? value : value.toFixed(1)}\u00a0${units[unit]}`
 }
 
 export function formatPercent (fraction: number | null): string {

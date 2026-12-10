@@ -73,15 +73,27 @@ class Runner:
         self.job.write_status(self.status)
         return result
 
+    def _argument(self, part: str | Path) -> str:
+        """A path inside the job folder relative to it; anything else as it is."""
+        if isinstance(part, Path) and part.is_relative_to(self.job.root):
+            return str(part.relative_to(self.job.root))
+        return str(part)
+
     def _command(self, argv: list[str | Path]) -> None:
-        """Run one CLI with its output written straight into the job log, so the log shows
-        the run as it happens; a failure reports what the command logged."""
+        """Run one CLI in the job folder with its output written straight into the job log, so
+        the log shows the run as it happens; a failure reports what the command logged.
+
+        Paths are passed relative to the job folder and the command is logged by name, so the
+        commands in the log anyone with the job link can read name no server directory.
+        """
+        arguments = [self._argument(part) for part in argv]
         with self.job.log_path.open("a", encoding="utf-8") as log:
-            log.write(f"$ {' '.join(str(part) for part in argv)}\n")
+            log.write(f"$ {' '.join([Path(arguments[0]).name, *arguments[1:]])}\n")
         offset = self.job.log_path.stat().st_size
         with self.job.log_path.open("ab") as log:
             ran = subprocess.run(
-                [str(part) for part in argv],
+                arguments,
+                cwd=self.job.root,
                 stdout=log,
                 stderr=subprocess.STDOUT,
                 env={**os.environ, "PYTHONUNBUFFERED": "1"},
@@ -106,11 +118,16 @@ class Runner:
             *(["--software", software] if software is not None else []),
         ]
 
+    def _base(self) -> str:
+        """The input's name, which every download starts with; a folder input such as
+        maxquant_v2.8.1.0 has no suffix to drop."""
+        data = self.job.root / self.request.data
+        return data.name if data.is_dir() else data.stem
+
     def convert(self, results: Path) -> None:
         """Write the chosen output into ``results``."""
         output, data = self.request.output, self.job.root / self.request.data
-        # A folder input such as maxquant_v2.8.1.0 has no suffix to drop.
-        base = data.name if data.is_dir() else data.stem
+        base = self._base()
         annotation = self._path(self.request.annotation)
         fasta = self._path(self.request.fasta)
         results.mkdir()
@@ -141,8 +158,7 @@ class Runner:
 
     def _apb_result(self, results: Path, format_name: str) -> None:
         """Convert once and apply the optional annotation and FASTA before consumption."""
-        data = self.job.root / self.request.data
-        base = data.name if data.is_dir() else data.stem
+        data, base = self.job.root / self.request.data, self._base()
         annotation = self._path(self.request.annotation)
         fasta = self._path(self.request.fasta)
         results.mkdir(exist_ok=True)
@@ -226,7 +242,9 @@ class Runner:
 
 
 class QpxRunner(Runner):
-    """An APB result consumed by the installed report application, with QPX downloads."""
+    """An APB result consumed by the installed report application, with QPX downloads named
+    after the input as other targets' are: ``<input>_qpx.zip``, ``<input>_pmultiqc.html`` and
+    the full report folder ``<input>_pmultiqc.zip``."""
 
     __slots__ = ()
 
@@ -235,10 +253,8 @@ class QpxRunner(Runner):
         self._apb_result(self.job.root / "apb", "parquet")
         (source,) = result_paths(self.job.root / "apb")
         results.mkdir()
-        self._step(
-            "pmultiqc",
-            lambda: self._command([command("apb-pmultiqc"), source, results / "pmultiqc"]),
-        )
+        report = results / f"{self._base()}_pmultiqc"
+        self._step("pmultiqc", lambda: self._command([command("apb-pmultiqc"), source, report]))
 
     @override
     def qc(self, results: Path) -> dict[str, object]:
@@ -253,9 +269,11 @@ class QpxRunner(Runner):
 
     @override
     def package(self, results: Path) -> None:
-        report = results / "pmultiqc"
-        shutil.copyfile(report / "multiqc_report.html", results / "pmultiqc_report.html")
-        shutil.make_archive(str(results / "qpx"), "zip", root_dir=report, base_dir="data.qpx")
+        report = results / f"{self._base()}_pmultiqc"
+        shutil.copyfile(report / "multiqc_report.html", results / f"{report.name}.html")
+        shutil.make_archive(
+            str(results / f"{self._base()}_qpx"), "zip", root_dir=report, base_dir="data.qpx"
+        )
         super().package(results)
 
 

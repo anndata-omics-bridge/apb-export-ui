@@ -193,7 +193,7 @@ def serve(
     jobs.interrupt_unfinished()
     jobs.expire()
     max_upload_bytes = max_upload_mb * 1024 * 1024
-    write_options(jobs.options_path, index, max_upload_bytes, explorede_url)
+    write_options(jobs.options_path, index, max_upload_bytes, explorede_url, ttl_hours)
     shutil.copyfile(examples / EXAMPLES, jobs.examples_path)
     shutil.rmtree(jobs.previews, ignore_errors=True)
     shutil.copytree(examples / PREVIEWS, jobs.previews)

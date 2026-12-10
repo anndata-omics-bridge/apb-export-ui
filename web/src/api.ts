@@ -57,6 +57,8 @@ export interface Options {
   hints: { source: string, annotation: string, software: Record<string, Hint> }
   outputs: Output[]
   max_upload_bytes: number
+  // How long the server keeps a finished job, its uploads and results.
+  ttl_hours: number
   // Each viewer app by name, opened with a result's URL as ?data=: { "exploreDE": "https://..." }.
   viewers: Record<string, string>
   // Installed package versions, for the About dialog: { "apb-export": "0.1.0", ... }.
@@ -107,6 +109,8 @@ export interface Status {
   steps: Step[]
   error: string | null
   files: DownloadFile[]
+  // What the job converts, as the page that submitted it said; absent in older jobs.
+  description?: string | null
 }
 
 export interface SampleCount {
@@ -175,12 +179,52 @@ export const loadStructures = async (id: string, files: DownloadFile[]): Promise
 export const viewerUrl = (app: string, id: string, name: string, page: string): string =>
   `${app}?data=${encodeURIComponent(new URL(fileUrl(id, name), page).href)}`
 
-export async function submitJob (form: FormData): Promise<string> {
-  const response = await fetch('api/jobs', { method: 'POST', body: form })
-  const body = await response.json() as { id?: string, detail?: unknown }
-  if (!response.ok || body.id === undefined) {
-    const detail = typeof body.detail === 'string' ? body.detail : JSON.stringify(body.detail)
-    throw new Error(`upload refused: ${detail}`)
+// Why the server refused a request, readable whatever answered: this server's JSON detail, or
+// a proxy's HTML error page, which says nothing worth showing beyond its status. Status 0 is a
+// request that got no answer.
+export function refusal (status: number, statusText: string, text: string): string {
+  let body: unknown = null
+  try {
+    body = JSON.parse(text)
+  } catch {
+    // Not this server's answer; the status says what happened.
   }
-  return body.id
+  const detail = body !== null && typeof body === 'object' && 'detail' in body ? body.detail : undefined
+  if (detail !== undefined) return typeof detail === 'string' ? detail : JSON.stringify(detail)
+  if (status === 413) return 'the files are larger than the server accepts (HTTP 413)'
+  if (status === 0) return 'the connection to the server was lost; try again'
+  return `the server answered HTTP ${status}${statusText ? ` ${statusText}` : ''}; try again later`
+}
+
+export interface UploadProgress {
+  loaded: number
+  total: number
+}
+
+// XMLHttpRequest rather than fetch, since only it reports how much of an upload was sent.
+export async function submitJob (form: FormData, progress: (sent: UploadProgress) => void = () => {}): Promise<string> {
+  return await new Promise((resolve, reject) => {
+    const request = new XMLHttpRequest()
+    request.open('POST', 'api/jobs')
+    request.upload.addEventListener('progress', event => {
+      if (event.lengthComputable) progress({ loaded: event.loaded, total: event.total })
+    })
+    request.addEventListener('load', () => {
+      let id: unknown
+      try {
+        id = (JSON.parse(request.responseText) as { id?: unknown }).id
+      } catch {
+        id = undefined
+      }
+      if (request.status === 200 && typeof id === 'string') resolve(id)
+      else reject(new Error(`upload refused: ${refusal(request.status, request.statusText, request.responseText)}`))
+    })
+    request.addEventListener('error', () => { reject(new Error(`upload failed: ${refusal(0, '', '')}`)) })
+    request.send(form)
+  })
+}
+
+export async function deleteJob (id: string): Promise<void> {
+  const response = await fetch(`api/jobs/${id}`, { method: 'DELETE' })
+  if (!response.ok) throw new Error(`delete refused: ${refusal(response.status, response.statusText, await response.text())}`)
 }

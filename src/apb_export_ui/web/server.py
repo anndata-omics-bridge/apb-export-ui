@@ -11,6 +11,7 @@ import queue
 import subprocess
 import sys
 import threading
+from collections.abc import AsyncGenerator
 from dataclasses import asdict
 from pathlib import Path
 from typing import Annotated, BinaryIO
@@ -35,6 +36,10 @@ from apb_export_ui.web.store import (
 STATIC = Path(__file__).parent / "static"
 _JOB_FILES = frozenset({"status.json", "qc.json", "job.log"})
 _CHUNK = 1 << 20
+# The page's one-line summary of a job, kept with it.
+_DESCRIPTION_LENGTH = 500
+# How often expired jobs are deleted besides on each submission.
+SWEEP_SECONDS = 600.0
 
 
 def _first(saved: dict[str, list[str]], field: str) -> str | None:
@@ -259,6 +264,7 @@ class Api:
         params: list[UploadFile] | None = None,
         annotation: UploadFile | None = None,
         fasta: UploadFile | None = None,
+        description: Annotated[str, Form(max_length=_DESCRIPTION_LENGTH)] = "",
     ) -> dict[str, str]:
         uploads = {
             "data": data or [],
@@ -301,7 +307,7 @@ class Api:
             fasta=_first(saved, "fasta"),
         )
         write_json(job.request_path, asdict(request))
-        job.write_status(Status(id=job.id, state="queued"))
+        job.write_status(Status(id=job.id, state="queued", description=description or None))
         self.worker.submit(job)
         return {"id": job.id}
 
@@ -312,15 +318,18 @@ class Api:
         return FileResponse(path, filename=name)
 
     def report(self, job_id: str) -> FileResponse:
-        """Open only a completed job's packaged HTML report, without forcing a download."""
+        """Open only a completed job's packaged HTML report, the one HTML file it lists,
+        without forcing a download."""
         job = self._job(job_id)
-        path = job.download("pmultiqc_report.html")
-        if job.status().state != "done" or path is None or not path.is_file():
+        status = job.status()
+        pages = [item.name for item in status.files if item.name.endswith(".html")]
+        path = job.download(pages[0]) if pages else None
+        if status.state != "done" or path is None or not path.is_file():
             raise HTTPException(404, "no report for this job")
         return FileResponse(
             path,
             media_type="text/html",
-            filename="pmultiqc_report.html",
+            filename=path.name,
             content_disposition_type="inline",
             headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"},
         )
@@ -329,7 +338,9 @@ class Api:
         path = self._job(job_id).root / name
         if name not in _JOB_FILES or not path.is_file():
             raise HTTPException(404, "no such file")
-        return FileResponse(path, headers={"Cache-Control": "no-store"})
+        # The log opens as text in the browser rather than downloading.
+        media_type = "text/plain; charset=utf-8" if name == "job.log" else None
+        return FileResponse(path, media_type=media_type, headers={"Cache-Control": "no-store"})
 
     def remove(self, job_id: str) -> dict[str, str]:
         job = self._job(job_id)
@@ -337,6 +348,13 @@ class Api:
             raise HTTPException(409, "the job has not finished")
         self.store.remove(job)
         return {"id": job_id}
+
+
+def sweep(store: JobStore, interval_seconds: float, stop: threading.Event) -> None:
+    """Delete expired jobs every ``interval_seconds`` until ``stop`` is set, so a job is
+    deleted on time even when nobody submits another."""
+    while not stop.wait(interval_seconds):
+        store.expire()
 
 
 def create_app(
@@ -347,10 +365,26 @@ def create_app(
     max_upload_bytes: int,
     examples: list[Example] | None = None,
     static: Path = STATIC,
+    sweep_seconds: float = SWEEP_SECONDS,
 ) -> FastAPI:
-    """The API routes, then the built page at ``/``."""
+    """The API routes, then the built page at ``/``; while the app runs, expired jobs are
+    deleted every ``sweep_seconds``."""
     api = Api(store, worker, outputs, software, max_upload_bytes, examples or [])
-    app = FastAPI(title="apb-export-web", docs_url=None, redoc_url=None)
+
+    @contextlib.asynccontextmanager
+    async def sweeping(_: FastAPI) -> AsyncGenerator[None]:
+        stop = threading.Event()
+        thread = threading.Thread(
+            target=sweep, args=(store, sweep_seconds, stop), name="apb-export-web-expiry"
+        )
+        thread.start()
+        try:
+            yield
+        finally:
+            stop.set()
+            thread.join()
+
+    app = FastAPI(title="apb-export-web", docs_url=None, redoc_url=None, lifespan=sweeping)
     app.add_api_route("/api/options.json", api.options, methods=["GET"])
     app.add_api_route("/api/examples.json", api.examples_file, methods=["GET"])
     app.add_api_route("/api/examples/{example_id}/{name}", api.example_file, methods=["GET"])

@@ -2,7 +2,7 @@
 // The job id lives in the URL hash, so a reload resumes the same job.
 
 import './app.css'
-import { loadExamples, loadOptions, loadQc, loadStatus, loadStructures, submitJob } from './api.ts'
+import { deleteJob, loadExamples, loadOptions, loadQc, loadStatus, loadStructures, submitJob } from './api.ts'
 import type { Status } from './api.ts'
 import { ApbAbout } from './about.ts'
 import { ApbAttribution } from './attribution.ts'
@@ -13,6 +13,7 @@ import { ApbQcPanel } from './qc-panel.ts'
 import { ApbResultView } from './result-view.ts'
 import { ApbStructurePanel } from './structure-panel.ts'
 import { ApbUploadForm } from './upload-form.ts'
+import { loadSiteLinks } from './site.ts'
 
 customElements.define('apb-upload-form', ApbUploadForm)
 customElements.define('apb-job-status', ApbJobStatus)
@@ -43,6 +44,7 @@ const summary = element<HTMLElement>('#run-summary')
 const editSetup = element<HTMLButtonElement>('#edit-setup')
 const viewResult = element<HTMLButtonElement>('#view-result')
 const setupError = element<HTMLElement>('#setup-error')
+const notice = element<HTMLElement>('#notice')
 
 let polling = 0
 let pollRevision = 0
@@ -84,11 +86,14 @@ async function follow (id: string): Promise<void> {
     const status = await loadStatus(id)
     if (revision !== pollRevision) return
     show(status)
+    // Kept with the job, so a reopened or shared link says what it converts.
+    if (status.description) summary.textContent = status.description
     if (status.state === 'done') {
       const [report, structures] = await Promise.all([loadQc(id), loadStructures(id, status.files)])
       if (revision === pollRevision) {
         view.qc = report
         view.structures = structures
+        view.downloads = status.files.map(({ name }) => name)
       }
     } else if (status.state !== 'failed') polling = window.setTimeout(() => { void follow(id) }, POLL_MS)
   } catch (error) {
@@ -101,6 +106,8 @@ async function follow (id: string): Promise<void> {
 form.addEventListener('submit-job', event => {
   const body = (event as CustomEvent<FormData>).detail
   const description = form.description
+  body.append('description', description)
+  notice.hidden = true
   window.clearTimeout(polling)
   pollRevision++
   activeJob = null
@@ -109,11 +116,12 @@ form.addEventListener('submit-job', event => {
   progress.status = null
   progress.error = ''
   progress.submitting = true
+  progress.uploaded = null
   downloads.status = null
   view.clear()
   editSetup.disabled = true
   showResults(description)
-  submitJob(body)
+  submitJob(body, sent => { progress.uploaded = sent })
     .then(id => {
       sessionStorage.setItem(`apb-job-summary:${id}`, description)
       window.location.hash = `job=${id}`
@@ -131,6 +139,7 @@ form.addEventListener('submit-job', event => {
 function fromHash (): void {
   const id = new URLSearchParams(window.location.hash.slice(1)).get('job')
   if (id) {
+    notice.hidden = true
     activeJob = id
     viewResult.hidden = false
     showResults(sessionStorage.getItem(`apb-job-summary:${id}`) ?? `Job ${id}`)
@@ -143,9 +152,39 @@ function showSetupError (error: unknown): void {
   setupError.hidden = false
 }
 
+// Delete now: after the user confirms, the job, its uploads and results leave the server and
+// the page returns to the setup.
+progress.addEventListener('delete-job', event => {
+  const id = (event as CustomEvent<string>).detail
+  if (!window.confirm('Delete this job, its uploads and its results from the server now? The job link stops working.')) return
+  deleteJob(id)
+    .then(() => {
+      sessionStorage.removeItem(`apb-job-summary:${id}`)
+      window.clearTimeout(polling)
+      pollRevision++
+      activeJob = null
+      viewResult.hidden = true
+      show(null)
+      view.clear()
+      window.location.hash = ''
+      showSetup()
+      notice.textContent = 'The job, its uploads and its results were deleted.'
+      notice.hidden = false
+    })
+    .catch((error: unknown) => { progress.error = String(error) })
+})
+
 window.addEventListener('hashchange', fromHash)
 loadOptions()
-  .then(options => { form.options = options; downloads.options = options; about.versions = options.versions })
+  .then(options => {
+    form.options = options
+    downloads.options = options
+    about.versions = options.versions
+    about.ttlHours = options.ttl_hours
+  })
+  .catch(showSetupError)
+loadSiteLinks()
+  .then(links => { about.links = links })
   .catch(showSetupError)
 loadExamples()
   .then(examples => { form.examples = examples })

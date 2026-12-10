@@ -37,9 +37,9 @@ test('CV bars only for groups with features, median in the legend', () => {
 })
 
 test('labels and units', () => {
-  assert.equal(matrixLabel(matrix), 'run_prolfqua.h5ad · X · X')
-  assert.equal(formatBytes(512), '512 B')
-  assert.equal(formatBytes(21_704_392), '21.7 MB')
+  assert.equal(matrixLabel(matrix, ['run_prolfqua.h5ad']), 'run_prolfqua.h5ad · X')
+  assert.equal(formatBytes(512), '512\u00a0B')
+  assert.equal(formatBytes(21_704_392), '21.7\u00a0MB', 'number and unit never wrap apart')
   assert.equal(formatPercent(null), '–')
   assert.equal(formatPercent(0.0585), '5.9%')
 })
@@ -49,4 +49,10 @@ test('source links name their repository and file', () => {
   assert.equal(sourceLabel('https://github.com/vdemichev/DiaNN'), 'vdemichev/DiaNN')
   assert.equal(sourceLabel('https://sage-docs.vercel.app/docs/results'), 'sage-docs.vercel.app › results')
   assert.equal(sourceLabel('https://github.com/vdemichev/DiaNN/blob/ce0549614d/README.md'), 'vdemichev/DiaNN › README.md (ce0549614d)')
+})
+
+test('a QC tab names its file only when that file is a download', () => {
+  const precursors = { ...matrix, file: 'report.parquet', level: 'peptidoform_ion', layer: 'Precursor_Normalised' }
+  assert.equal(matrixLabel(precursors, ['report_qpx.zip']), 'precursor (peptidoform_ion) · Precursor_Normalised')
+  assert.equal(matrixLabel(precursors, ['report.parquet']), 'report.parquet · precursor (peptidoform_ion) · Precursor_Normalised')
 })

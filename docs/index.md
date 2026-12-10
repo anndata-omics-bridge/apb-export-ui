@@ -12,9 +12,9 @@ The screenshots show a synthetic DIA-NN 1.8.1 report: 600 made-up proteins, six 
 
 1. Software: the tool that wrote the result; the page then lists the files that tool writes
 2. Files: the result, and optionally its parameter file, a sample annotation (SDRF or prolfquapp table) and a FASTA
-3. Output: the file a downstream tool reads, or an APB2 result
+3. Output: the file a downstream tool reads, or an APB result
     - Tools: AlphaPeptTools, exploreDE, msmu, MSstats, Perseus, prolfquapp, ProteoPy, QFeatures, pMultiQC / QPX
-    - APB2 result: AnnData / MuData, Parquet or DuckDB
+    - APB result: AnnData / MuData, Parquet or DuckDB
 
 ## Quality control
 

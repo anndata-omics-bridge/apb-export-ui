@@ -6,6 +6,7 @@ import json
 import os
 import re
 import shutil
+import threading
 import time
 import uuid
 from dataclasses import asdict, dataclass, field
@@ -90,6 +91,8 @@ class Status:
     steps: list[Step] = field(default_factory=lambda: list[Step]())
     error: str | None = None
     files: list[DownloadFile] = field(default_factory=lambda: list[DownloadFile]())
+    # What the page said the job converts, so a shared job link shows it too.
+    description: str | None = None
 
     @classmethod
     def read(cls, path: Path) -> Status:
@@ -100,6 +103,7 @@ class Status:
             steps=[Step(**step) for step in raw["steps"]],
             error=raw["error"],
             files=[DownloadFile(**item) for item in raw["files"]],
+            description=raw.get("description"),
         )
 
 
@@ -154,13 +158,15 @@ class Job:
 class JobStore:
     """Every job directory under one root, with a time-to-live for finished jobs."""
 
-    __slots__ = ("jobs", "root", "ttl_seconds")
+    __slots__ = ("_deleting", "jobs", "root", "ttl_seconds")
 
     def __init__(self, root: Path, ttl_seconds: float) -> None:
         self.root = root
         self.jobs = root / "jobs"
         self.ttl_seconds = ttl_seconds
         self.jobs.mkdir(parents=True, exist_ok=True)
+        # Expiry runs on a timer and on submissions, removal on request: one at a time.
+        self._deleting = threading.Lock()
 
     @property
     def options_path(self) -> Path:
@@ -188,18 +194,20 @@ class JobStore:
         return job if job.status_path.is_file() else None
 
     def remove(self, job: Job) -> None:
-        shutil.rmtree(job.root)
+        with self._deleting:
+            shutil.rmtree(job.root)
 
     def expire(self) -> None:
         """Delete finished jobs older than the time-to-live, and debris without a status."""
         cutoff = time.time() - self.ttl_seconds
-        for root in self.jobs.iterdir():
-            job = Job(root)
-            if not job.status_path.is_file():
-                if root.stat().st_mtime < cutoff:
+        with self._deleting:
+            for root in self.jobs.iterdir():
+                job = Job(root)
+                if not job.status_path.is_file():
+                    if root.stat().st_mtime < cutoff:
+                        shutil.rmtree(root)
+                elif job.status().state in TERMINAL and job.status_path.stat().st_mtime < cutoff:
                     shutil.rmtree(root)
-            elif job.status().state in TERMINAL and job.status_path.stat().st_mtime < cutoff:
-                shutil.rmtree(root)
 
     def interrupt_unfinished(self) -> None:
         """Fail every job a previous server left queued or running; nothing will resume it."""

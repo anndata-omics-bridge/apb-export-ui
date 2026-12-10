@@ -58,7 +58,7 @@
   "apb-export:prolfqua": {
     "title": "prolfquapp",
     "file": ".h5ad",
-    "what": "Wide peptidoform_ion table (peptides for MaxQuant) with protein groups and q-values; annotation columns become factors.",
+    "what": "Wide precursor table (APB level peptidoform_ion; peptides for MaxQuant) with protein groups and q-values; annotation columns become factors.",
     "open": "R: prolfquapp::LFQData_from_anndata(anndataR::read_h5ad(path))",
     "version": "2.11",
     "links": [
@@ -134,7 +134,7 @@
     "version": null,
     "links": [
       {
-        "label": "APB2 results",
+        "label": "APB results",
         "url": "https://anndata-omics-bridge.github.io/apb2/result_io/"
       },
       {
@@ -156,7 +156,7 @@
     "version": null,
     "links": [
       {
-        "label": "APB2 results",
+        "label": "APB results",
         "url": "https://anndata-omics-bridge.github.io/apb2/result_io/"
       },
       {
@@ -174,7 +174,7 @@
     "version": null,
     "links": [
       {
-        "label": "APB2 results",
+        "label": "APB results",
         "url": "https://anndata-omics-bridge.github.io/apb2/result_io/"
       },
       {

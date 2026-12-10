@@ -3,7 +3,9 @@ import type { TemplateResult } from './lit.ts'
 import { exampleFileUrl } from './api.ts'
 import type { Example, Export, Hint, Options, Output } from './api.ts'
 import type { ApbFilePreview } from './file-preview.ts'
+import { exportDocs } from './site.ts'
 import { formatBytes } from './traces.ts'
+import { levelList, moduleLabel, privacy, softwareLabel } from './wording.ts'
 
 // A source link named by its repository (or host) and file: "MannLabs/alphadia › output-format.md".
 export function sourceLabel (url: string): string {
@@ -41,7 +43,7 @@ const variantsOf = (example: Example): typeof VARIANTS =>
 // example APB2 cannot read, or an output that takes any level, is never refused here.
 export const lacking = (output: Output, levels: string[] | null): string | null => {
   if (levels === null || output.levels.length === 0 || output.levels.some(level => levels.includes(level))) return null
-  return `${output.about.title} reads ${output.levels.join(' or ')}; this example holds ${levels.join(', ')}.`
+  return `${output.about.title} reads ${levelList(output.levels, 'or')}; this example holds ${levelList(levels, 'and')}.`
 }
 
 // Software first, then either an example or the user's own files. Emits `submit-job` with the
@@ -57,7 +59,8 @@ export class ApbUploadForm extends LitElement {
     hasParams: { state: true },
     example: { state: true },
     exampleFiles: { state: true },
-    exampleFasta: { state: true }
+    exampleFasta: { state: true },
+    sizes: { state: true }
   }
 
   options: Options | null = null
@@ -70,6 +73,11 @@ export class ApbUploadForm extends LitElement {
   example: Example | null = null
   exampleFiles: ExampleFiles = 'data,params,annotation'
   exampleFasta = false
+  // The bytes chosen in each file input, by field, so an upload over the server's limit is
+  // refused before it is sent.
+  sizes: Record<string, number> = {}
+  // Where the page is served from, which says who keeps the uploads.
+  hostname: string = typeof location === 'undefined' ? '' : location.hostname
 
   createRenderRoot (): this { return this }
 
@@ -96,6 +104,19 @@ export class ApbUploadForm extends LitElement {
     this.example = null
     this.hasData = false
     this.hasParams = false
+    this.sizes = {}
+  }
+
+  private track (event: Event): void {
+    const input = event.currentTarget as HTMLInputElement
+    const bytes = [...(input.files ?? [])].reduce((sum, file) => sum + file.size, 0)
+    this.sizes = { ...this.sizes, [input.name]: bytes }
+  }
+
+  // What the chosen files send: the annotation and FASTA only where the output takes them.
+  private uploadBytes (output: Output | undefined): number {
+    const { data = 0, params = 0, annotation = 0, fasta = 0 } = this.sizes
+    return data + params + (output?.annotation === false ? 0 : annotation) + (output?.fasta === false ? 0 : fasta)
   }
 
   private lacks (output: Output): string | null {
@@ -174,13 +195,14 @@ export class ApbUploadForm extends LitElement {
             })
             return html`
             <tr>
-              <td>${example.label}${example.version ? ` ${example.version}` : ''}<br><span class="note">${example.module} · ${example.folder ? `${example.data[0]}/` : example.data.join(' + ')} · ${formatBytes(example.bytes)}</span></td>
+              <td>${softwareLabel(example.label)}${example.version ? ` ${example.version}` : ''}<br><span class="note">${moduleLabel(example.module)} · ${example.folder ? `${example.data[0]}/` : example.data.join(' + ')} · ${formatBytes(example.bytes)}</span></td>
               <td><div class="variants">
                 ${variantsOf(example).map(({ files, label }) => {
                   const reason = this.unavailable(example, files)
                   const active = this.example === example && this.exampleFiles === files
                   return html`
                     <button type="button" class="secondary ${active ? 'active' : ''}" ?disabled=${reason !== null}
+                      aria-pressed=${active ? 'true' : 'false'}
                       title=${reason ?? ''} @click=${() => { this.choose(example, files) }}>
                       ${label}
                     </button>
@@ -202,6 +224,14 @@ export class ApbUploadForm extends LitElement {
         </table>
       </div>
     `
+  }
+
+  // Back from an example to the file inputs, which start empty again.
+  private uploadOwn (): void {
+    this.example = null
+    this.hasData = false
+    this.hasParams = false
+    this.sizes = {}
   }
 
   private choose (example: Example, files: ExampleFiles): void {
@@ -231,7 +261,7 @@ export class ApbUploadForm extends LitElement {
     const included = new Set(this.exampleFiles.split(','))
     const storedNote = (names: string[], stored: string[]): TemplateResult | typeof nothing =>
       stored.join() !== names.join()
-        ? html` <span class="note">(ProteoBench stores ${stored.length > 1 ? 'them' : 'it'} as ${stored.join(' + ')})</span>`
+        ? html` <span class="note">(ProteoBench renamed ${stored.length > 1 ? 'them' : 'it'} ${stored.join(' + ')} on upload)</span>`
         : nothing
     const fileLink = (name: string): TemplateResult =>
       html`<a href=${exampleFileUrl(example.id, name)} title="Show the first lines" @click=${(event: Event) => { this.preview(event, example.id, name) }}>${name}</a>`
@@ -246,7 +276,7 @@ export class ApbUploadForm extends LitElement {
     return html`
       <div class="example">
         <dl>
-          <dt>Example</dt><dd>${example.label}${example.version ? ` ${example.version}` : ''} · ${example.module}</dd>
+          <dt>Example</dt><dd>${softwareLabel(example.label)}${example.version ? ` ${example.version}` : ''} · ${moduleLabel(example.module)}</dd>
           ${exported
             ? html`<dt>${example.software} writes</dt><dd>${this.renderFiles(exported.result)}${exported.params ? html` and <code>${exported.params}</code>` : nothing}</dd>`
             : nothing}
@@ -259,7 +289,7 @@ export class ApbUploadForm extends LitElement {
           <dt>FASTA</dt><dd>${example.fasta === null ? '–' : this.exampleFasta ? fileLink(example.fasta) : html`<span class="note">not sent:</span> ${fileLink(example.fasta)}`}</dd>
         </dl>
         <p class="note">Click a file name to see its first lines.</p>
-        <button type="button" class="secondary" @click=${() => { this.example = null }}>Upload my own files instead</button>
+        <button type="button" class="secondary" @click=${() => { this.uploadOwn() }}>Upload my own files instead</button>
       </div>
     `
   }
@@ -271,20 +301,20 @@ export class ApbUploadForm extends LitElement {
       <label>
         Result file <span class="optional">several when the tool writes several, e.g. AlphaDIA 1.12</span>
         <input type="file" name="data" required multiple
-          @change=${(event: Event) => { this.hasData = Boolean((event.currentTarget as HTMLInputElement).files?.length) }}>
+          @change=${(event: Event) => { this.hasData = Boolean((event.currentTarget as HTMLInputElement).files?.length); this.track(event) }}>
       </label>
       <label>
         Parameter file <span class="optional">${required ? 'required' : 'optional'}; several when the tool writes several, e.g. quantms</span>
         <input type="file" name="params" multiple
-          @change=${(event: Event) => { this.hasParams = Boolean((event.currentTarget as HTMLInputElement).files?.length) }}>
+          @change=${(event: Event) => { this.hasParams = Boolean((event.currentTarget as HTMLInputElement).files?.length); this.track(event) }}>
       </label>
       <label>
         Sample annotation <span class="optional">optional</span>
-        <input type="file" name="annotation" ?disabled=${output !== undefined && !output.annotation}>
+        <input type="file" name="annotation" ?disabled=${output !== undefined && !output.annotation} @change=${(event: Event) => { this.track(event) }}>
       </label>
       <label>
         FASTA <span class="optional">optional; checks the peptides; msmu also flags its contaminants</span>
-        <input type="file" name="fasta" accept=".fasta,.fa,.faa,.fas,.txt" ?disabled=${output !== undefined && !output.fasta}>
+        <input type="file" name="fasta" accept=".fasta,.fa,.faa,.fas,.txt" ?disabled=${output !== undefined && !output.fasta} @change=${(event: Event) => { this.track(event) }}>
       </label>
       <p class="note">Up to ${formatBytes(this.options?.max_upload_bytes ?? 0)} in total.</p>
     `
@@ -310,7 +340,7 @@ export class ApbUploadForm extends LitElement {
     const outputs = this.options?.outputs ?? []
     const groups: Array<[string, string]> = [
       ['tool', 'For a downstream tool'],
-      ['apb2', 'ProteoBridge result: every level, all layers']
+      ['apb2', 'APB result: every level, all layers']
     ]
     return html`
       ${groups.map(([group, title]) => html`
@@ -319,17 +349,25 @@ export class ApbUploadForm extends LitElement {
           ${outputs.filter(({ about }) => about.group === group).map(output => this.renderTile(output, chosen))}
         </div>
       `)}
-      ${chosen
-        ? html`
-          <dl class="output-detail">
-            <dt>Open it with</dt><dd><code>${chosen.about.open}</code></dd>
-            <dt>More</dt>
-            <dd>${chosen.about.links.map((link, index) => html`${index > 0 ? ' · ' : ''}<a href=${link.url} target="_blank" rel="noopener">${link.label}</a>`)}</dd>
-            ${chosen.annotation ? nothing : html`<dt>Annotation</dt><dd>${chosen.about.title} takes none; CV is computed across all samples.</dd>`}
-            ${chosen.fasta ? nothing : html`<dt>FASTA</dt><dd>${chosen.about.title} takes none.</dd>`}
-          </dl>
-        `
-        : nothing}
+    `
+  }
+
+  // The chosen output's tool, links and limits, below the tiles' scroll area so they are
+  // always in view.
+  private renderDetail (chosen: Output | undefined): TemplateResult | typeof nothing {
+    if (chosen === undefined) return nothing
+    const version = this.options?.versions['apb-export']
+    return html`
+      <dl class="output-detail">
+        <dt>Open it with</dt><dd><code>${chosen.about.open}</code></dd>
+        <dt>More</dt>
+        <dd>${chosen.about.links.map((link, index) => html`${index > 0 ? ' · ' : ''}<a href=${link.url} target="_blank" rel="noopener">${link.label}</a>`)}</dd>
+        ${chosen.command === 'apb-export'
+          ? html`<dt>Made by</dt><dd>apb-export${version === undefined ? '' : ` ${version}`} · <a href=${exportDocs(version)} target="_blank" rel="noopener">its targets and layouts</a></dd>`
+          : nothing}
+        ${chosen.annotation ? nothing : html`<dt>Annotation</dt><dd>${chosen.about.title} takes none; CV is computed across all samples.</dd>`}
+        ${chosen.fasta ? nothing : html`<dt>FASTA</dt><dd>${chosen.about.title} takes none.</dd>`}
+      </dl>
     `
   }
 
@@ -339,6 +377,10 @@ export class ApbUploadForm extends LitElement {
     if (!this.example && !this.hasData) return 'Try an example or add your result file.'
     if (!this.example && this.hint()?.params_required && !this.hasParams) return `${this.software} needs its parameter file.`
     const output = this.chosen()
+    const limit = this.options?.max_upload_bytes ?? Infinity
+    if (!this.example && this.uploadBytes(output) > limit) {
+      return `Your files total ${formatBytes(this.uploadBytes(output))}; this server takes up to ${formatBytes(limit)}.`
+    }
     if (this.example && this.exampleFasta && output !== undefined && !output.fasta) return `${output.about.title} takes no FASTA; switch "+ FASTA" off.`
     const lacking = output === undefined ? null : this.lacks(output)
     if (lacking !== null) return `${lacking} Choose another output.`
@@ -371,7 +413,7 @@ export class ApbUploadForm extends LitElement {
               <span class="visually-hidden">Software</span>
               <select @change=${(event: Event) => { this.chooseSoftware((event.currentTarget as HTMLSelectElement).value) }}>
                 <option value="" ?selected=${this.software === ''} disabled>Choose the software that wrote the result…</option>
-                ${this.options.software.map(name => html`<option value=${name} ?selected=${name === this.software}>${name}</option>`)}
+                ${this.options.software.map(name => html`<option value=${name} ?selected=${name === this.software}>${softwareLabel(name)}</option>`)}
               </select>
             </label>
           </section>
@@ -389,6 +431,7 @@ export class ApbUploadForm extends LitElement {
                 `
                 : html`<p class="note">Once you choose the software, this step shows which files it writes and examples you can run without uploading.</p>`}
             </div>
+            <p class="note privacy">${privacy(this.hostname, this.options.ttl_hours)}</p>
           </section>
         </div>
         <section class="card step step-output">
@@ -396,6 +439,7 @@ export class ApbUploadForm extends LitElement {
           <div class="step-body" role="region" aria-label="Output formats" tabindex="0">
             ${this.renderOutputs(output)}
           </div>
+          ${this.renderDetail(output)}
         </section>
         <div class="convert-bar">
           <button type="submit" ?disabled=${!this.ready()}>${this.busy ? 'Working…' : 'Convert'}</button>

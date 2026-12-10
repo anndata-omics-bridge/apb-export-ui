@@ -5,14 +5,14 @@
 ## Inputs and outputs
 
 - Inputs: a vendor result, an optional parameter file, an optional SDRF or prolfquapp sample table, an optional FASTA
-- Outputs: any target on [APB Export targets](https://anndata-omics-bridge.github.io/apb-export/targets/), or an APB2 result as h5ad/h5mu, Parquet or DuckDB
+- Outputs: any target of the installed apb-export release, or an APB result as h5ad/h5mu, Parquet or DuckDB; the page names that release and links its target reference at the release's tag, since the [published APB Export docs](https://anndata-omics-bridge.github.io/apb-export/targets/) follow its main branch
 - QC: intensity density per sample, CV per feature within each annotation group, detected and missing counts
 
 ## pMultiQC / QPX
 
 Where the `apb-pmultiqc` application is installed, as in the image and a development checkout, choose this output to convert the upload into an APB result and immediately run it. The PyPI install has no `apb-pmultiqc` until a pMultiQC release carries the fixes it needs; there this output is **QPX** and writes the tables only. Optional sample annotation and FASTA verification run before the report; grouping, organism, FASTA and SDRF are not required. RT is resolved through APB Export's chromatography catalogue, never through web-specific vendor-column mappings.
 
-After completion, **Open pMultiQC report** opens the self-contained HTML in a new tab. Downloads include `qpx.zip` (Parquet tables and exporter provenance), `pmultiqc_report.html`, and `pmultiqc.zip` (full report, data tables, logs and installed-source provenance). Only a completed job's listed report is served inline at `api/jobs/{id}/report`; deletion and expiry remove it with the job. Failures and timeouts remain failed jobs with a job log.
+After completion, **Open pMultiQC report** opens the self-contained HTML in a new tab. Downloads are named after the input, as other targets' are: `<input>_qpx.zip` (Parquet tables and exporter provenance), `<input>_pmultiqc.html`, and `<input>_pmultiqc.zip` (full report, data tables, logs and installed-source provenance). Only a completed job's listed report is served inline at `api/jobs/{id}/report`; deletion and expiry remove it with the job. Failures and timeouts remain failed jobs with a job log.
 
 ## exploreDE
 
@@ -34,7 +34,7 @@ The page asks for the software first, then shows the files it expects: result an
 
 A greyed-out output or example button says why in text beside it, such as "Perseus reads protein; this example holds peptidoform_ion.", so touch screens show it too.
 
-On desktop, Software, Files and Convert share the left column and Output fills the right. Convert opens a separate results view with a short summary, progress, downloads and a full-width result with two tabs: Quality control first, then AnnData structure. The structure tab draws each H5AD or H5MU result's slots (X, layers, obs, var, the aligned slots and `uns`) from the APB sidecar beside it, `<result>.apb.json`; a result without one, such as a table export, Parquet or DuckDB, has no structure tab. Edit setup preserves the selected files and options; View conversion returns to the current job. Reloading a job URL reopens its results.
+On desktop, Software, Files and Convert share the left column and Output fills the right. Convert opens a separate results view with a short summary, progress, downloads and a full-width result with two tabs: Quality control first, then AnnData structure. The structure tab draws each H5AD or H5MU result's slots (X, layers, obs, var, the aligned slots and `uns`) from the APB sidecar beside it, `<result>.apb.json`; a result without one, such as a table export, Parquet or DuckDB, has no structure tab. Edit setup preserves the selected files and options; View conversion returns to the current job. Reloading or sharing a job URL reopens its results with the page's description of the job, which the job keeps in its `status.json`.
 
 ## Examples
 
@@ -60,9 +60,13 @@ The index holds the first 20 lines of every example file, and the page shows the
 ## Jobs
 
 - Each upload becomes a job folder
-- One worker runs the installed conversion and report commands in its own process group
-- The worker writes `status.json`, `qc.json` and the downloads; the server only serves them
-- Finished jobs are deleted after `--ttl-hours`
+- One worker runs the installed conversion and report commands in its own process group, in the job folder; the job log shows each command by name with paths relative to that folder
+- The worker writes `status.json`, `qc.json` and the downloads; the server only serves them, the job log as plain text
+- Finished jobs are deleted after `--ttl-hours`, checked every 10 minutes and on each submission; **Delete now** deletes a finished job at once
+- The upload step says who runs the service, how long files stay, and that anyone with the job link can see the results; on `127.0.0.1` or `localhost` it says the app runs on this computer
+- The browser refuses an upload over `--max-upload-mb` before sending it and shows how much it has sent
+
+A published site can put links beside the page, such as back to its landing page, in an optional `site.json` next to it: `{"links": [{"label": "...", "href": "..."}]}`, each href relative or http(s). The page shows them in its header; a 404 means none. The app serves no `site.json` itself.
 
 The page is a Lit/Vite project in `web/`; `make web` rebuilds its bundle into `src/apb_export_ui/web/static`, which the wheel ships, so no Node runs in production.
 

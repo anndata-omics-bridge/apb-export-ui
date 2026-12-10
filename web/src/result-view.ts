@@ -12,11 +12,14 @@ export class ApbResultView extends LitElement {
   static properties = {
     qc: { attribute: false },
     structures: { attribute: false },
+    downloads: { attribute: false },
     view: { state: true }
   }
 
   qc: Qc | null = null
   structures: ResultStructure[] = []
+  // The job's download names; a QC tab names its file only when that is one of them.
+  downloads: string[] = []
   view: View = 'qc'
 
   createRenderRoot (): this { return this }
@@ -25,6 +28,7 @@ export class ApbResultView extends LitElement {
   clear (): void {
     this.qc = null
     this.structures = []
+    this.downloads = []
     this.view = 'qc'
   }
 
@@ -50,7 +54,7 @@ export class ApbResultView extends LitElement {
             </nav>`
           : html`<h2>${label}</h2>`}
         ${view === 'qc'
-          ? html`<apb-qc-panel .qc=${this.qc}></apb-qc-panel>`
+          ? html`<apb-qc-panel .qc=${this.qc} .downloads=${this.downloads}></apb-qc-panel>`
           : html`<apb-structure-panel .structures=${this.structures}></apb-structure-panel>`}
       </section>
     `

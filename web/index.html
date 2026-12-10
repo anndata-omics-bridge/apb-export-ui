@@ -3,18 +3,20 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>ProteoBridge Export</title>
+  <title>apb-export · ProteoBridge</title>
+  <link rel="icon" type="image/svg+xml" href="./src/proteobridge-icon.svg">
 </head>
 <body>
   <header class="masthead">
     <div>
-      <h1>ProteoBridge Export</h1>
+      <h1>apb-export</h1>
       <p>Convert a vendor result for a downstream tool and check its quantities.</p>
     </div>
     <apb-about></apb-about>
   </header>
   <main>
     <section id="setup" aria-label="Conversion setup">
+      <p id="notice" class="notice" role="status" hidden></p>
       <button id="view-result" type="button" class="secondary" hidden>View conversion</button>
       <apb-upload-form></apb-upload-form>
     </section>

@@ -27,9 +27,9 @@ _PACKAGES = ("apb-export", "apb2", "apb-pmultiqc", "pmultiqc")
 
 # apb2's --format values and what each writes.
 _APB2_FORMATS = (
-    ("hdf5", "APB2 result: h5ad or h5mu"),
-    ("parquet", "APB2 result: Parquet folder (zip)"),
-    ("duckdb", "APB2 result: DuckDB"),
+    ("hdf5", "APB result: h5ad or h5mu"),
+    ("parquet", "APB result: Parquet folder (zip)"),
+    ("duckdb", "APB result: DuckDB"),
 )
 
 
@@ -193,13 +193,23 @@ def read_outputs(index: dict[str, Any]) -> tuple[list[str], list[Output]]:
 
 
 def write_options(
-    path: Path, index: dict[str, Any], max_upload_bytes: int, explorede_url: str = EXPLOREDE_URL
+    path: Path,
+    index: dict[str, Any],
+    max_upload_bytes: int,
+    explorede_url: str = EXPLOREDE_URL,
+    ttl_hours: float = 24.0,
 ) -> None:
-    """Write the page's ``options.json``: the index, the upload limit and the viewer apps.
+    """Write the page's ``options.json``: the index, the upload limit, how long finished jobs
+    are kept, which the page tells its visitors, and the viewer apps.
 
     An output whose description names a ``viewer`` gets a link to that app, from ``viewers``.
     """
     write_json(
         path,
-        {**index, "max_upload_bytes": max_upload_bytes, "viewers": {"exploreDE": explorede_url}},
+        {
+            **index,
+            "max_upload_bytes": max_upload_bytes,
+            "ttl_hours": ttl_hours,
+            "viewers": {"exploreDE": explorede_url},
+        },
     )

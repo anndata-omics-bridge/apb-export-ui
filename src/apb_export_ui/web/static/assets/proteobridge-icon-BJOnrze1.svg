@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200" role="img" aria-label="ProteoBridge">
+  <title>ProteoBridge</title>
+  <style>
+    .ink { stroke: #1d1f23; }
+    @media (prefers-color-scheme: dark) { .ink { stroke: #e6e8eb; } }
+  </style>
+  <defs>
+    <!-- light blue ring: solid at the rim, fading to nothing at the centre -->
+    <radialGradient id="fade" cx="100" cy="108" r="75" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#7db9f2" stop-opacity="0"/><stop offset="0.45" stop-color="#7db9f2" stop-opacity="0.1"/><stop offset="0.8" stop-color="#7db9f2" stop-opacity="0.6"/><stop offset="0.9" stop-color="#7db9f2" stop-opacity="1"/><stop offset="1" stop-color="#7db9f2" stop-opacity="1"/></radialGradient>
+  </defs>
+  <circle cx="100" cy="108" r="76" fill="url(#fade)"/>
+  <g class="ink" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path stroke-width="20" d="M50 190 L100 18 L150 190"/>
+    <path stroke-width="17" d="M12 132 H188"/>
+  </g>
+</svg>

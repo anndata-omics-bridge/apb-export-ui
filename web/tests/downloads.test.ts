@@ -12,15 +12,29 @@ function content (status: Status): string {
 
 const completed: Status = {
   id: 'job123', state: 'done', steps: [], error: null,
-  files: [{ name: 'pmultiqc_report.html', bytes: 1000 }, { name: 'qpx.zip', bytes: 500 }]
+  files: [{ name: 'report_pmultiqc.html', bytes: 1000 }, { name: 'report_qpx.zip', bytes: 500 }]
 }
 
 test('completed report opens in a separate tab and remains downloadable', () => {
   const markup = content(completed)
   assert.match(markup, /href="api\/jobs\/job123\/report" target="_blank" rel="noopener"/)
   assert.match(markup, /Open pMultiQC report/)
-  assert.match(markup, /download="pmultiqc_report.html"/)
-  assert.match(markup, /download="qpx.zip"/)
+  assert.match(markup, /download="report_pmultiqc.html"/)
+  assert.match(markup, /download="report_qpx.zip"/)
+})
+
+test('a sidecar is explained where one is offered', () => {
+  assert.doesNotMatch(content(completed), /\.apb\.json/)
+  const markup = content({ ...completed, files: [{ name: 'report.h5ad', bytes: 200 }, { name: 'report.h5ad.apb.json', bytes: 20 }] })
+  assert.match(markup, /file describes the result it is named after/)
+})
+
+test('downloads say when the server deletes them', () => {
+  const component = new ApbDownloads()
+  component.status = completed
+  component.options = { ...explorede, ttl_hours: 720 }
+  const markup = Array.from(render(component.render())).join('')
+  assert.match(markup, /deleted from the server after (?:<!--[^>]*-->)*30 days/)
 })
 
 test('ordinary exports show downloads without a report link', () => {
@@ -39,6 +53,7 @@ const explorede = {
   software: [],
   hints: { source: '', annotation: '', software: {} },
   max_upload_bytes: 0,
+  ttl_hours: 24,
   versions: {},
   viewers: { exploreDE: 'https://shiny.example/app/exploreDE/' },
   outputs: [{

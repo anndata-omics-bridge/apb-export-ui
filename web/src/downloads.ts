@@ -3,6 +3,7 @@ import type { TemplateResult } from './lit.ts'
 import { fileUrl, reportUrl, viewerUrl } from './api.ts'
 import type { Options, Status } from './api.ts'
 import { formatBytes } from './traces.ts'
+import { retention } from './wording.ts'
 
 export class ApbDownloads extends LitElement {
   static properties = {
@@ -35,10 +36,11 @@ export class ApbDownloads extends LitElement {
   render (): TemplateResult | typeof nothing {
     const status = this.status
     if (!status || status.state !== 'done') return nothing
+    const sidecars = status.files.some(({ name }) => name.endsWith('.apb.json'))
     return html`
       <section class="card">
         <h2>Downloads</h2>
-        ${status.files.some(({ name }) => name === 'pmultiqc_report.html')
+        ${status.files.some(({ name }) => name.endsWith('.html'))
           ? html`<p><a href=${reportUrl(status.id)} target="_blank" rel="noopener">Open pMultiQC report</a></p>`
           : nothing}
         ${this.viewed(status).map(({ name, level, viewer, app }) => html`
@@ -49,7 +51,10 @@ export class ApbDownloads extends LitElement {
             <li><a href=${fileUrl(status.id, name)} download=${name}>${name}</a><span>${formatBytes(bytes)}</span></li>
           `)}
         </ul>
-        <p class="note">Files are deleted from the server after a day.</p>
+        ${sidecars
+          ? html`<p class="note">A <code>.apb.json</code> file describes the result it is named after: levels, layers, columns and where they came from, without the values. The AnnData structure tab is drawn from it; other tools need only the result.</p>`
+          : nothing}
+        <p class="note">Files are deleted from the server after ${retention(this.options?.ttl_hours ?? 24)}, or when you delete the job.</p>
       </section>
     `
   }
