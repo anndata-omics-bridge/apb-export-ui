@@ -15,7 +15,7 @@ authors = [
 ]
 dependencies = [
     "anndata>=0.11",
-    "apb-export>=0.2.3,<0.3",
+    "apb-export>=0.3.0,<0.4",
     "apb2[duckdb,excel]>=0.1.4,<0.2",
     "apb-catalog>=0.1.6,<0.2",
     "apb-fasta>=0.1.2,<0.2",
@@ -55,7 +55,7 @@ docs = [
 # The QPX report application pins pMultiQC by Git commit, which PyPI refuses in a published
 # wheel's metadata; development, tests, the smoke checks and the image install this group.
 report = [
-    "apb-pmultiqc @ git+https://github.com/anndata-omics-bridge/apb-pmultiqc.git@7340bdee164459b67ed34a66a5d6f761b029b045",
+    "apb-pmultiqc @ git+https://github.com/anndata-omics-bridge/apb-pmultiqc.git@2641287c788bb95cc8d33fd413cdeba1274613c0",
 ]
 
 [tool.ruff]

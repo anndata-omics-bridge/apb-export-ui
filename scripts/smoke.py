@@ -194,16 +194,16 @@ def exercise(base: str) -> None:
             time.sleep(0.2)
         assert status.get("state") == "done", status
         assert {item["name"] for item in status["files"]} == {
-            "pmultiqc.zip",
-            "pmultiqc_report.html",
-            "qpx.zip",
-        }
+            "report_pmultiqc.zip",
+            "report_pmultiqc.html",
+            "report_qpx.zip",
+        }, "QPX downloads are named after the input, report.tsv"
         with urlopen(urljoin(public, f"api/jobs/{job}/report"), timeout=15) as report:
             assert report.headers["Content-Type"].startswith("text/html")
             assert report.read() == request(
-                urljoin(public, f"api/jobs/{job}/files/pmultiqc_report.html")
+                urljoin(public, f"api/jobs/{job}/files/report_pmultiqc.html")
             )
-        archive = request(urljoin(public, f"api/jobs/{job}/files/qpx.zip"))
+        archive = request(urljoin(public, f"api/jobs/{job}/files/report_qpx.zip"))
         assert archive.startswith(b"PK"), "QPX tables are not a ZIP archive"
         print("Prefixed pMultiQC report, HTML download and QPX ZIP passed")
 

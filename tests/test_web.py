@@ -212,7 +212,9 @@ def test_a_proteopy_job_annotates_its_proteins_from_the_uploaded_fasta(
 
     status = test_client.get(f"/api/jobs/{job}/status.json").json()
     assert status["state"] == "done", status
-    content = test_client.get(f"/api/jobs/{job}/files/report_proteopy.h5ad").content
+    names = [item["name"] for item in status["files"] if item["name"].endswith(".h5ad")]
+    assert "report_proteopy_protein.h5ad" in names, "one ProteoPy file per level"
+    content = test_client.get(f"/api/jobs/{job}/files/report_proteopy_protein.h5ad").content
     target = tmp_path / "out.h5ad"
     target.write_bytes(content)
     assert "in_fasta" in ad.read_h5ad(target).var.columns
