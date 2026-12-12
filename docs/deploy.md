@@ -17,11 +17,11 @@ The image builds the Lit/Vite frontend with Node 22, then installs the Python ap
 ```bash
 mkdir -p apb-export/examples apb-export/store
 docker run --rm -v "$PWD/apb-export/examples:/examples" \
-  --entrypoint apb-export-web ghcr.io/anndata-omics-bridge/apb-export-ui:v0.3.3 \
+  --entrypoint apb-export-web ghcr.io/anndata-omics-bridge/apb-export-ui:v0.4.0 \
   examples download /examples
 docker run -d --name apb-export -p 8770:8000 \
   -v "$PWD/apb-export/store:/data/store" -v "$PWD/apb-export/examples:/examples:ro" \
-  ghcr.io/anndata-omics-bridge/apb-export-ui:v0.3.3 /examples
+  ghcr.io/anndata-omics-bridge/apb-export-ui:v0.4.0 /examples
 ```
 
 Open http://localhost:8770. The server listens on port 8000 inside the container; `-p 8770:8000` publishes it on the host's port 8770, and `-p 127.0.0.1:8770:8000` keeps it to this computer. The first command downloads the 19 examples from [Zenodo](https://doi.org/10.5281/zenodo.24478242) (710 MB) and indexes them with the image's own packages, since `serve` refuses an index built elsewhere; after changing the image tag, rerun it with `examples index /examples` instead of `examples download`. Jobs and uploads stay in `apb-export/store`. `docker stop apb-export` stops the app, and `docker start apb-export` starts it again. Unlike the PyPI install, the image includes the pMultiQC report.

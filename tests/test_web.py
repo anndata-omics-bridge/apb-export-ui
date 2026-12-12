@@ -335,7 +335,7 @@ def test_qpx_job_generates_a_report_and_downloadable_tables(
         if variant == "no_rt":
             assert features.get_column("rt").null_count() == diann.cells
         else:
-            assert features.get_column("rt").min() == 600
+            assert features.get_column("rt").min() == 10, "as DIA-NN reports it, in minutes"
         samples = pl.read_parquet(BytesIO(archive.read("data.qpx/apb.sample.parquet")))
         if variant == "grouped":
             assert samples.get_column("condition").to_list() == ["A", "A", "B", "B"]

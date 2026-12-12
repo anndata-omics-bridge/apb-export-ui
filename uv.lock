@@ -97,7 +97,7 @@ wheels = [
 
 [[package]]
 name = "apb-catalog"
-version = "0.1.7"
+version = "0.1.8"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "anndata" },
@@ -110,14 +110,14 @@ dependencies = [
     { name = "pydantic" },
     { name = "rich" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/5a/27/eaf9623703d60055bf430c63ae975e09ed9e212294a9264ea699266282c8/apb_catalog-0.1.7.tar.gz", hash = "sha256:d3530766281fc80354ef13e703f2feb9d09006ae22e8e4d721573831286cc44f", size = 70671, upload-time = "2026-12-11T11:11:45.376Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/53/e5/5afecaced3b85f4e631acb5fce7369db245c54fc06ae20d7596b6a2364fc/apb_catalog-0.1.8.tar.gz", hash = "sha256:eb8ea7fb047ceaad87c9f55068619a0dae12e0ed3c4cd58e3b7016ce9f08f5e1", size = 67008, upload-time = "2026-12-12T12:19:58.579Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/e1/f0/f6dfd9509c6526169ed772d6d0856b9a71ae85acc17ab5acf67af9957657/apb_catalog-0.1.7-py3-none-any.whl", hash = "sha256:61b7af972fa49008deb2640765e124d15a68c2d29b7ef74c1f1f010686622243", size = 78751, upload-time = "2026-12-11T11:11:43.875Z" },
+    { url = "https://files.pythonhosted.org/packages/a5/b6/b5cb36049c469b3c89873149fb2396b913de117607820c71c8b4ad876e68/apb_catalog-0.1.8-py3-none-any.whl", hash = "sha256:ce0df1652bb05055f8d72c47c710b49d35f3d70331b75af16047789955c5e122", size = 74171, upload-time = "2026-12-12T12:19:57.277Z" },
 ]
 
 [[package]]
 name = "apb-export"
-version = "0.3.0"
+version = "0.4.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "apb-catalog" },
@@ -130,14 +130,14 @@ dependencies = [
     { name = "pyarrow" },
     { name = "pydantic" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/44/0a/aeb45e32f4f5f3d983fc898e8c21e5f939d468c18e5fb8343092fd0d4c4b/apb_export-0.3.0.tar.gz", hash = "sha256:c84bd122004ea26ebc488469080e674db443e13618040d13801316e322cfc4dd", size = 61816, upload-time = "2026-12-11T11:20:52.646Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/29/18/6bcc462bc8ba415c3fae2e7c6d8afe1e2c2f2bc67d5c759ef44f1f25c063/apb_export-0.4.0.tar.gz", hash = "sha256:b772b867b7cdde1e6b4ce248b4491c57a8eed499a93b334a64457a4c95b7bf50", size = 61181, upload-time = "2026-12-12T12:22:58.19Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/20/64/4d128aa431bd462bf299d499bc7d92aefe5d9b528316e9af304152e4bd4a/apb_export-0.3.0-py3-none-any.whl", hash = "sha256:50f57e04610b35d296ad3755338d31561995cb0a12fef1e85a4adb62239ea088", size = 80677, upload-time = "2026-12-11T11:20:51.602Z" },
+    { url = "https://files.pythonhosted.org/packages/03/63/61b337d8dcc00f2fd93c19b12d56187b1750e54cc5a8636605688a2cd2d4/apb_export-0.4.0-py3-none-any.whl", hash = "sha256:7eeb781b5c1e48e246188f621de52adbac1192be84b3d308634e801f7de2bb01", size = 80013, upload-time = "2026-12-12T12:22:57.144Z" },
 ]
 
 [[package]]
 name = "apb-export-ui"
-version = "0.3.3"
+version = "0.4.0"
 source = { editable = "." }
 dependencies = [
     { name = "anndata" },
@@ -182,8 +182,8 @@ report = [
 [package.metadata]
 requires-dist = [
     { name = "anndata", specifier = ">=0.11" },
-    { name = "apb-catalog", specifier = ">=0.1.6,<0.2" },
-    { name = "apb-export", specifier = ">=0.3.0,<0.4" },
+    { name = "apb-catalog", specifier = ">=0.1.8,<0.2" },
+    { name = "apb-export", specifier = ">=0.4.0,<0.5" },
     { name = "apb-fasta", specifier = ">=0.1.2,<0.2" },
     { name = "apb2", extras = ["duckdb", "excel"], specifier = ">=0.1.4,<0.2" },
     { name = "cyclopts", specifier = ">=4,<5" },
@@ -214,7 +214,7 @@ dev = [
     { name = "types-psutil", specifier = ">=7.2.2.20260906" },
 ]
 docs = [{ name = "zensical", specifier = "==0.0.43" }]
-report = [{ name = "apb-pmultiqc", git = "https://github.com/anndata-omics-bridge/apb-pmultiqc.git?rev=2641287c788bb95cc8d33fd413cdeba1274613c0" }]
+report = [{ name = "apb-pmultiqc", git = "https://github.com/anndata-omics-bridge/apb-pmultiqc.git?rev=a93273eb85181c1bea70904353a7e43fc67453b4" }]
 
 [[package]]
 name = "apb-fasta"
@@ -236,7 +236,7 @@ wheels = [
 [[package]]
 name = "apb-pmultiqc"
 version = "0.1.2"
-source = { git = "https://github.com/anndata-omics-bridge/apb-pmultiqc.git?rev=2641287c788bb95cc8d33fd413cdeba1274613c0#2641287c788bb95cc8d33fd413cdeba1274613c0" }
+source = { git = "https://github.com/anndata-omics-bridge/apb-pmultiqc.git?rev=a93273eb85181c1bea70904353a7e43fc67453b4#a93273eb85181c1bea70904353a7e43fc67453b4" }
 dependencies = [
     { name = "apb-catalog" },
     { name = "apb-export" },
